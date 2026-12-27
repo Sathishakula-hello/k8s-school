@@ -164,8 +164,16 @@ addEventListener('hashchange', () => { route(); main.focus({ preventScroll: true
 $('#menu').onclick = () => { const o = body.classList.toggle('side-open'); $('#menu').setAttribute('aria-expanded', o); }; $('#shade').onclick = () => { body.classList.remove('side-open'); $('#menu').setAttribute('aria-expanded', 'false'); };
 side.addEventListener('click', e => { if (e.target.closest('a')) body.classList.remove('side-open'); });
 document.addEventListener('click', e => { const b = e.target.closest('[data-copy]'); if (b) { const t = b.dataset.copy || b.parentElement.querySelector('pre').textContent, was = b.textContent; const say = m => { b.textContent = m; setTimeout(() => { b.textContent = was === 'Copied' ? 'Copy' : was; }, 1400); }; (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => say('Copied'), () => say('Select and copy')); } if (!e.target.closest('.find')) $('#hits').hidden = true; });
-let typed = 0;
-$('#find').oninput = e => { const v = e.target.value.trim(), box = $('#hits'), n = ++typed; if (!v) { box.hidden = true; return; } setTimeout(async () => { if (n !== typed) return; let r; try { r = await api('/search?q=' + encodeURIComponent(v.slice(0, 100))); } catch (x) { box.innerHTML = `<p>${esc(x.message)}</p>`; box.hidden = false; return; } if (n !== typed) return; box.innerHTML = r.map(l => `<a href="#${l.id}">${esc(l.title)}<small>${esc(l.module)}</small></a>`).join('') || '<p>Nothing found. Try one word, such as probe or ingress.</p>'; box.hidden = false; }, 150); };
-$('#find').onkeydown = e => { if (e.key === 'Enter') { const a = $('#hits a'); if (a) { location.hash = a.hash; e.target.value = ''; } } if (e.key === 'Escape') $('#hits').hidden = true; };
+/* results belong to one version of the text (typed). Enter opens the first result, and waits for it if the search is still running */
+let typed = 0, shown = 0, enter = 0;
+const openHit = () => { const a = $('#hits a'); enter = 0; if (!a) return; location.hash = a.hash; $('#find').value = ''; $('#hits').hidden = true; typed++; };
+$('#find').oninput = e => {
+  const v = e.target.value.trim(), box = $('#hits'), n = ++typed; enter = 0; if (!v) { box.hidden = true; return; }
+  setTimeout(async () => {
+    if (n !== typed) return; let html; try { const r = await api('/search?q=' + encodeURIComponent(v.slice(0, 100))); html = r.map(l => `<a href="#${l.id}">${esc(l.title)}<small>${esc(l.module)}</small></a>`).join('') || '<p>Nothing found. Try one word, such as probe or ingress.</p>'; } catch (x) { html = `<p>${esc(x.message)}</p>`; }
+    if (n !== typed) return; box.innerHTML = html; box.hidden = false; shown = n; if (enter === n) openHit();
+  }, 150);
+};
+$('#find').onkeydown = e => { if (e.key === 'Enter' && e.target.value.trim()) { if (shown === typed) openHit(); else enter = typed; } if (e.key === 'Escape') { $('#hits').hidden = true; enter = 0; } };
 route();
 })();
